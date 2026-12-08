@@ -1,0 +1,37 @@
+package routes
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.response.respond
+import model.ErrorResponse
+import service.CatalogItemNotFoundException
+import service.StockDomainException
+import service.WorkshopNotFoundException
+
+fun Application.configureErrorHandling() {
+    install(StatusPages) {
+        exception<Throwable> { call, cause ->
+            val status = when (cause) {
+                is WorkshopNotFoundException,
+                is CatalogItemNotFoundException -> HttpStatusCode.NotFound
+                is StockDomainException -> HttpStatusCode.UnprocessableEntity
+                is BadRequestException,
+                is ContentTransformationException,
+                is IllegalArgumentException,
+                is NumberFormatException -> HttpStatusCode.BadRequest
+                else -> HttpStatusCode.BadRequest
+            }
+
+            val response = if (cause is StockDomainException) {
+                ErrorResponse(cause.code, cause.message)
+            } else {
+                ErrorResponse("INVALID_REQUEST", cause.message ?: "Invalid or malformed request")
+            }
+            call.respond(status, response)
+        }
+    }
+}

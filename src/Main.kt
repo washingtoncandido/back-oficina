@@ -27,7 +27,9 @@ import service.AuthService
 import repository.SqliteStockRepository
 import routes.configureErrorHandling
 import routes.configureStockRoutes
+import routes.configureBackupRoutes
 import service.StockService
+import service.BackupService
 import java.lang.reflect.Type
 import java.time.Instant
 
@@ -100,6 +102,7 @@ fun Application.module() {
     val service = StockService(repository)
 
     configureStockRoutes(service, authService)
+    configureBackupRoutes(authService, BackupService())
 }
 
 private class InstantAdapter : JsonSerializer<Instant>, JsonDeserializer<Instant> {

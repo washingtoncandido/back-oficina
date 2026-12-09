@@ -31,13 +31,16 @@ import repository.SqliteUserRepository
 import routes.authRoutes
 import service.AuthService
 import repository.SqliteStockRepository
+import repository.SqliteCustomerRepository
 import routes.configureErrorHandling
 import routes.configureStockRoutes
 import routes.configureBackupRoutes
 import routes.configureMetricsRoutes
+import routes.configureCustomerRoutes
 import service.StockService
 import service.BackupService
 import service.OperationalMetrics
+import service.CustomerService
 import java.lang.reflect.Type
 import java.time.Instant
 
@@ -127,6 +130,7 @@ fun Application.module() {
     configureStockRoutes(service, authService)
     configureBackupRoutes(authService, BackupService())
     configureMetricsRoutes(authService)
+    configureCustomerRoutes(authService, CustomerService(SqliteCustomerRepository()))
 }
 
 private class InstantAdapter : JsonSerializer<Instant>, JsonDeserializer<Instant> {

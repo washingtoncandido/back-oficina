@@ -23,6 +23,7 @@ O projeto está na branch `develop`, com as seguintes fases implementadas:
 - Logs estruturados das requisições HTTP.
 - Métricas básicas de requisições, respostas e movimentações.
 - Exportação compatível com Prometheus em `/metrics`.
+- Cadastro rápido de clientes com nome e dois contatos.
 
 Última fase concluída: observabilidade operacional com logs e métricas.
 
@@ -157,6 +158,34 @@ Filtros disponíveis:
 - `minPrice`
 - `maxPrice`
 
+### Clientes
+
+- `GET /customers`
+- `GET /customers?query={nome ou contato}`
+- `GET /customers/{customerId}`
+- `POST /customers`
+
+Campos de criação:
+
+- `name`: nome do cliente, obrigatório.
+- `contact1`: contato principal, obrigatório.
+- `contact2`: contato secundário, opcional.
+
+As rotas de clientes exigem JWT e permitem perfis `SELLER`, `MECHANIC` e `OWNER`.
+
+Exemplo:
+
+```powershell
+$customer = @{ name = "João Silva"; contact1 = "62999990001"; contact2 = "62988880002" } | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Uri "http://localhost:8080/customers" `
+  -Method Post `
+  -Headers $headers `
+  -ContentType "application/json" `
+  -Body $customer
+```
+
 ### Estoque
 
 - `GET /stock/{catalogItemId}?currentWorkshopId={workshopId}`
@@ -236,7 +265,7 @@ A suíte cobre:
 - Auditoria do usuário responsável nas movimentações.
 - Métricas operacionais e logs HTTP estruturados.
 - Contadores de requisições, respostas e movimentações.
-- Métricas operacionais e logs HTTP estruturados.
+- Cadastro rápido de clientes.
 
 ## Regras do domínio
 
@@ -259,13 +288,15 @@ A suíte cobre:
 - `ddab957` — backup e restauração administrativa.
 - `10e8a81` — auditoria do usuário responsável nas movimentações.
 - `bb72ce7` — observabilidade operacional com métricas e logs.
-- `6bb4160` — exportação Prometheus em `/metrics`.
+- `adf6ecb` — exportação Prometheus em `/metrics`.
+- `213bc38` — cadastro rápido de clientes.
 
 ## Próxima melhoria recomendada
 
-Próxima melhoria técnica recomendada:
+Próxima melhoria recomendada:
 
-- Rotação e persistência dos logs estruturados.
+- Pré-cadastro da moto vinculada ao cliente.
+- Solicitação de PEÇA ou SERVIÇO no atendimento.
 - Rotação e persistência dos logs estruturados.
 - Alertas para erros 5xx e inconsistências de estoque.
 - Histórico administrativo avançado por oficina e perfil.

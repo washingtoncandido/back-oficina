@@ -13,6 +13,8 @@ import service.StockDomainException
 import service.InvalidCredentialsException
 import service.ForbiddenException
 import service.BackupNotFoundException
+import service.CustomerNotFoundException
+import service.InvalidCustomerException
 import service.InvalidBackupException
 import service.WorkshopNotFoundException
 
@@ -24,8 +26,10 @@ fun Application.configureErrorHandling() {
                 is ForbiddenException -> HttpStatusCode.Forbidden
                 is WorkshopNotFoundException,
                 is CatalogItemNotFoundException,
-                is BackupNotFoundException -> HttpStatusCode.NotFound
-                is InvalidBackupException -> HttpStatusCode.UnprocessableEntity
+                is BackupNotFoundException,
+                is CustomerNotFoundException -> HttpStatusCode.NotFound
+                is InvalidBackupException,
+                is InvalidCustomerException -> HttpStatusCode.UnprocessableEntity
                 is StockDomainException -> HttpStatusCode.UnprocessableEntity
                 is BadRequestException,
                 is ContentTransformationException,

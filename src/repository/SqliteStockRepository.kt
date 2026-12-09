@@ -29,7 +29,10 @@ class SqliteStockRepository(
     private fun connection(): Connection =
         DriverManager.getConnection("jdbc:sqlite:$databasePath").apply {
             autoCommit = false
-            createStatement().use { it.execute("PRAGMA foreign_keys = ON") }
+            createStatement().use { statement ->
+                statement.execute("PRAGMA foreign_keys = ON")
+                statement.execute("PRAGMA busy_timeout = 10000")
+            }
         }
 
     private fun createSchema(connection: Connection) {
@@ -244,32 +247,45 @@ class SqliteStockRepository(
         if (movementType != MovementType.ADJUSTMENT) require(quantity > 0) { "IN and OUT quantities must be positive" }
 
         connection().use { connection ->
-            val previous = getWorkshopStock(workshopId, catalogItemId)?.quantity ?: 0
-            val resulting = when (movementType) {
-                MovementType.IN -> previous + quantity
-                MovementType.OUT -> previous - quantity
-                MovementType.ADJUSTMENT -> previous + quantity
-            }
-            require(resulting >= 0) { "Insufficient stock: resulting balance cannot be negative" }
+            connection.autoCommit = true
+            connection.createStatement().use { statement -> statement.execute("BEGIN IMMEDIATE") }
 
-            connection.prepareStatement("INSERT INTO workshop_stock(workshop_id, catalog_item_id, quantity) VALUES (?, ?, ?) ON CONFLICT(workshop_id, catalog_item_id) DO UPDATE SET quantity = excluded.quantity").use { statement ->
-                statement.setLong(1, workshopId); statement.setLong(2, catalogItemId); statement.setInt(3, resulting)
-                statement.executeUpdate()
-            }
+            try {
+                val previous = connection.prepareStatement("SELECT quantity FROM workshop_stock WHERE workshop_id = ? AND catalog_item_id = ?").use { statement ->
+                    statement.setLong(1, workshopId)
+                    statement.setLong(2, catalogItemId)
+                    statement.executeQuery().use { result -> if (result.next()) result.getInt(1) else 0 }
+                }
 
-            val movementInsert = connection.prepareStatement(
-                "INSERT INTO stock_movements(workshop_id, catalog_item_id, item_type, movement_type, quantity, previous_balance, resulting_balance, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                java.sql.Statement.RETURN_GENERATED_KEYS
-            )
-            movementInsert.use { statement ->
-                statement.setLong(1, workshopId); statement.setLong(2, catalogItemId); statement.setString(3, item.itemType.name)
-                statement.setString(4, movementType.name); statement.setInt(5, quantity); statement.setInt(6, previous)
-                val occurredAt = Instant.now()
-                statement.setInt(7, resulting); statement.setString(8, occurredAt.toString())
-                statement.executeUpdate()
-                val movementId = statement.generatedKeys.use { keys -> if (keys.next()) keys.getLong(1) else throw IllegalStateException("Movement id was not generated") }
-                connection.commit()
-                StockMovement(movementId, workshopId, catalogItemId, item.itemType, movementType, quantity, previous, resulting, occurredAt)
+                val resulting = when (movementType) {
+                    MovementType.IN -> previous + quantity
+                    MovementType.OUT -> previous - quantity
+                    MovementType.ADJUSTMENT -> previous + quantity
+                }
+                require(resulting >= 0) { "Insufficient stock: resulting balance cannot be negative" }
+
+                connection.prepareStatement("INSERT INTO workshop_stock(workshop_id, catalog_item_id, quantity) VALUES (?, ?, ?) ON CONFLICT(workshop_id, catalog_item_id) DO UPDATE SET quantity = excluded.quantity").use { statement ->
+                    statement.setLong(1, workshopId); statement.setLong(2, catalogItemId); statement.setInt(3, resulting)
+                    statement.executeUpdate()
+                }
+
+                val movementInsert = connection.prepareStatement(
+                    "INSERT INTO stock_movements(workshop_id, catalog_item_id, item_type, movement_type, quantity, previous_balance, resulting_balance, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    java.sql.Statement.RETURN_GENERATED_KEYS
+                )
+                movementInsert.use { statement ->
+                    statement.setLong(1, workshopId); statement.setLong(2, catalogItemId); statement.setString(3, item.itemType.name)
+                    statement.setString(4, movementType.name); statement.setInt(5, quantity); statement.setInt(6, previous)
+                    val occurredAt = Instant.now()
+                    statement.setInt(7, resulting); statement.setString(8, occurredAt.toString())
+                    statement.executeUpdate()
+                    val movementId = statement.generatedKeys.use { keys -> if (keys.next()) keys.getLong(1) else throw IllegalStateException("Movement id was not generated") }
+                    connection.createStatement().use { statement -> statement.execute("COMMIT") }
+                    return@synchronized StockMovement(movementId, workshopId, catalogItemId, item.itemType, movementType, quantity, previous, resulting, occurredAt)
+                }
+            } catch (exception: Exception) {
+                connection.createStatement().use { statement -> statement.execute("ROLLBACK") }
+                throw exception
             }
         }
     }

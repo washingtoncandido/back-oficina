@@ -22,6 +22,7 @@ O projeto está na branch `develop`, com as seguintes fases implementadas:
 - Auditoria do usuário responsável em cada movimentação de estoque.
 - Logs estruturados das requisições HTTP.
 - Métricas básicas de requisições, respostas e movimentações.
+- Exportação compatível com Prometheus em `/metrics`.
 
 Última fase concluída: observabilidade operacional com logs e métricas.
 
@@ -66,6 +67,7 @@ $env:JWT_SECRET = "troque-este-segredo"
 $env:ADMIN_USERNAME = "owner"
 $env:ADMIN_PASSWORD = "change-me"
 $env:CORS_ALLOWED_HOSTS = "localhost,127.0.0.1"
+$env:METRICS_TOKEN = "troque-tambem-este-token"
 ```
 
 Variáveis:
@@ -79,6 +81,7 @@ Variáveis:
 | `ADMIN_USERNAME` | `owner` | Usuário proprietário criado na inicialização |
 | `ADMIN_PASSWORD` | `change-me` | Senha do proprietário |
 | `CORS_ALLOWED_HOSTS` | localhost e 127.0.0.1 | Origem permitida pelo CORS |
+| `METRICS_TOKEN` | vazio | Proteção opcional do endpoint `/metrics` por Bearer token |
 
 Em ambiente real, altere obrigatoriamente `JWT_SECRET` e `ADMIN_PASSWORD`.
 
@@ -177,6 +180,7 @@ Cada movimentação registrada inclui `actorUsername`, identificando o usuário 
 ### Métricas administrativas
 
 - `GET /admin/metrics` — proprietário
+- `GET /metrics` — scraping Prometheus; protegido por `METRICS_TOKEN` quando configurado
 
 A resposta inclui uptime, total de requisições, respostas de sucesso, erros 4xx, erros 5xx e movimentações por tipo (`IN`, `OUT`, `ADJUSTMENT`).
 
@@ -253,14 +257,15 @@ A suíte cobre:
 - `3dba7e8` — concorrência de movimentações.
 - `b783e6b` — autenticação JWT e perfis.
 - `ddab957` — backup e restauração administrativa.
-- `efc61cf` — auditoria do usuário responsável nas movimentações.
-- `26ad1e7` — observabilidade operacional com métricas e logs.
+- `10e8a81` — auditoria do usuário responsável nas movimentações.
+- `bb72ce7` — observabilidade operacional com métricas e logs.
+- `6bb4160` — exportação Prometheus em `/metrics`.
 
 ## Próxima melhoria recomendada
 
 Próxima melhoria técnica recomendada:
 
-- Exportação de métricas em formato Prometheus/OpenMetrics.
+- Rotação e persistência dos logs estruturados.
 - Rotação e persistência dos logs estruturados.
 - Alertas para erros 5xx e inconsistências de estoque.
 - Histórico administrativo avançado por oficina e perfil.

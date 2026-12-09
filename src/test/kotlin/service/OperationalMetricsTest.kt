@@ -3,11 +3,26 @@ package service
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class OperationalMetricsTest {
     @BeforeEach
     fun setUp() {
         OperationalMetrics.resetForTests()
+    }
+
+    @Test
+    fun `gera formato textual Prometheus`() {
+        OperationalMetrics.recordRequest()
+        OperationalMetrics.recordResponse(200)
+        OperationalMetrics.recordStockMovement("IN")
+
+        val text = OperationalMetrics.toPrometheusText()
+
+        assertTrue(text.contains("oficinas_http_requests_total 1"))
+        assertTrue(text.contains("oficinas_stock_movements_total 1"))
+        assertTrue(text.contains("oficinas_stock_movements_by_type_total{type=\"IN\"} 1"))
+        assertTrue(text.contains("# TYPE oficinas_uptime_seconds gauge"))
     }
 
     @Test

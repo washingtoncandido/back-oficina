@@ -21,6 +21,10 @@ dependencies {
     implementation("io.ktor:ktor-serialization-gson-jvm:2.3.13")
     implementation("io.ktor:ktor-server-status-pages-jvm:2.3.13")
     implementation("io.ktor:ktor-server-call-logging-jvm:2.3.13")
+
+    testImplementation(kotlin("test"))
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -35,5 +39,13 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 sourceSets {
     main {
         kotlin.srcDirs("src")
+        kotlin.exclude("test/**")
     }
+    test {
+        kotlin.srcDirs("src/test/kotlin")
+    }
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

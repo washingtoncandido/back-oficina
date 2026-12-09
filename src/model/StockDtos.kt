@@ -11,10 +11,6 @@ data class StockMovementRequest(
     init {
         require(workshopId > 0) { "Workshop id must be greater than zero" }
         require(catalogItemId > 0) { "Catalog item id must be greater than zero" }
-        require(quantity != 0) { "Movement quantity must not be zero" }
-        if (movementType != MovementType.ADJUSTMENT) {
-            require(quantity > 0) { "IN and OUT quantities must be positive" }
-        }
     }
 }
 
@@ -45,18 +41,8 @@ data class CreateCatalogItemRequest(
                 "A PECA description must be in uppercase (TYPE + MODELS + BRAND/SPECIFICATION)"
             }
 
-            if (initialWorkshopId != null || initialStockQuantity != null) {
-                require(initialWorkshopId != null && initialStockQuantity != null) {
-                    "Initial workshop and initial stock quantity must be provided together"
-                }
-                require(initialWorkshopId > 0) { "Initial workshop id must be greater than zero" }
-                require(initialStockQuantity >= 0) { "Initial stock quantity cannot be negative" }
-            }
         } else {
             require(description.isNotBlank()) { "A SERVICO description is required" }
-            require(initialWorkshopId == null && initialStockQuantity == null) {
-                "A SERVICO cannot have initial stock"
-            }
         }
     }
 }

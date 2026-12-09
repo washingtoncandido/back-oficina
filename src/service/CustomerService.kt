@@ -7,7 +7,7 @@ import repository.CustomerRepository
 class CustomerService(private val repository: CustomerRepository) {
     fun create(request: CreateCustomerRequest): Customer =
         try {
-            repository.create(request.name, request.contact1, request.contact2)
+            repository.create(request.name, request.email, request.contact1, request.contact2)
         } catch (exception: IllegalArgumentException) {
             throw InvalidCustomerException(exception.message ?: "Invalid customer")
         }

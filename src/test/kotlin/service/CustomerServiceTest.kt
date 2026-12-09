@@ -20,12 +20,14 @@ class CustomerServiceTest {
         val customer = service.create(
             CreateCustomerRequest(
                 name = "João Silva",
+                email = "joao.silva@example.com",
                 contact1 = "62999990001",
                 contact2 = "62988880002"
             )
         )
 
         assertEquals("João Silva", customer.name)
+        assertEquals("joao.silva@example.com", customer.email)
         assertEquals("62999990001", customer.contact1)
         assertEquals("62988880002", customer.contact2)
     }
@@ -35,7 +37,7 @@ class CustomerServiceTest {
         val repository = SqliteCustomerRepository(tempDir.resolve("customer2.db").toString())
         val service = CustomerService(repository)
 
-        val customer = service.create(CreateCustomerRequest("Maria Souza", "62977770003"))
+        val customer = service.create(CreateCustomerRequest("Maria Souza", "maria@example.com", "62977770003"))
 
         assertEquals(null, customer.contact2)
     }
@@ -44,8 +46,8 @@ class CustomerServiceTest {
     fun `busca cliente por nome ou contato`() {
         val repository = SqliteCustomerRepository(tempDir.resolve("search.db").toString())
         val service = CustomerService(repository)
-        service.create(CreateCustomerRequest("João Silva", "62999990001", "62988880002"))
-        service.create(CreateCustomerRequest("Maria Souza", "62977770003", null))
+        service.create(CreateCustomerRequest("João Silva", "joao@example.com", "62999990001", "62988880002"))
+        service.create(CreateCustomerRequest("Maria Souza", "maria@example.com", "62977770003", null))
 
         assertEquals(1, service.list("joão").size)
         assertEquals(1, service.list("7777").size)
@@ -69,7 +71,19 @@ class CustomerServiceTest {
         val service = CustomerService(repository)
 
         val exception = assertFailsWith<InvalidCustomerException> {
-            service.create(CreateCustomerRequest("", "62999990001"))
+            service.create(CreateCustomerRequest("", "joao@example.com", "62999990001"))
+        }
+
+        assertEquals("INVALID_CUSTOMER", exception.code)
+    }
+
+    @Test
+    fun `email invalido gera erro padronizado`() {
+        val repository = SqliteCustomerRepository(tempDir.resolve("email.db").toString())
+        val service = CustomerService(repository)
+
+        val exception = assertFailsWith<InvalidCustomerException> {
+            service.create(CreateCustomerRequest("João Silva", "email-invalido", "62999990001"))
         }
 
         assertEquals("INVALID_CUSTOMER", exception.code)
@@ -80,7 +94,7 @@ class CustomerServiceTest {
         val databasePath = tempDir.resolve("persist.db").toString()
         val firstRepository = SqliteCustomerRepository(databasePath)
         val firstService = CustomerService(firstRepository)
-        val customer = firstService.create(CreateCustomerRequest("Ana Lima", "62966660004"))
+        val customer = firstService.create(CreateCustomerRequest("Ana Lima", "ana@example.com", "62966660004"))
 
         val restartedService = CustomerService(SqliteCustomerRepository(databasePath))
 

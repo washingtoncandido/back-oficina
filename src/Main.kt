@@ -9,10 +9,21 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.routing.routing
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.jwt.jwt
+import com.auth0.jwt.JWT
+import com.auth0.jwt.algorithms.Algorithm
+import model.UserRole
+import org.mindrot.jbcrypt.BCrypt
+import repository.SqliteUserRepository
+import routes.authRoutes
+import service.AuthService
 import repository.SqliteStockRepository
 import routes.configureErrorHandling
 import routes.configureStockRoutes
@@ -65,9 +76,30 @@ fun Application.module() {
 
     configureErrorHandling()
 
+    val jwtSecret = System.getenv("JWT_SECRET") ?: "change-this-development-secret"
+    val jwtAlgorithm = Algorithm.HMAC256(jwtSecret)
+    install(Authentication) {
+        jwt("auth-jwt") {
+            realm = "oficinas-api"
+            verifier(JWT.require(jwtAlgorithm).withIssuer("oficinas-api").build())
+            validate { credential -> JWTPrincipal(credential.payload) }
+        }
+    }
+
+    val userRepository = SqliteUserRepository()
+    val ownerUsername = System.getenv("ADMIN_USERNAME") ?: "owner"
+    val ownerPassword = System.getenv("ADMIN_PASSWORD") ?: "change-me"
+    userRepository.create(ownerUsername, BCrypt.hashpw(ownerPassword, BCrypt.gensalt()), UserRole.OWNER, null)
+
+    val authService = AuthService(userRepository, jwtSecret)
+    routing {
+        authRoutes(authService)
+    }
+
     val repository = SqliteStockRepository()
     val service = StockService(repository)
-    configureStockRoutes(service)
+
+    configureStockRoutes(service, authService)
 }
 
 private class InstantAdapter : JsonSerializer<Instant>, JsonDeserializer<Instant> {

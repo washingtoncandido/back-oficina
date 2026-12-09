@@ -10,12 +10,16 @@ import io.ktor.server.response.respond
 import model.ErrorResponse
 import service.CatalogItemNotFoundException
 import service.StockDomainException
+import service.InvalidCredentialsException
+import service.ForbiddenException
 import service.WorkshopNotFoundException
 
 fun Application.configureErrorHandling() {
     install(StatusPages) {
         exception<Throwable> { call, cause ->
             val status = when (cause) {
+                is InvalidCredentialsException -> HttpStatusCode.Unauthorized
+                is ForbiddenException -> HttpStatusCode.Forbidden
                 is WorkshopNotFoundException,
                 is CatalogItemNotFoundException -> HttpStatusCode.NotFound
                 is StockDomainException -> HttpStatusCode.UnprocessableEntity

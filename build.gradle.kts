@@ -23,6 +23,10 @@ dependencies {
     implementation("io.ktor:ktor-server-call-logging-jvm:2.3.13")
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
     implementation("io.ktor:ktor-server-cors-jvm:2.3.13")
+    implementation("io.ktor:ktor-server-auth-jvm:2.3.13")
+    implementation("io.ktor:ktor-server-auth-jwt-jvm:2.3.13")
+    implementation("com.auth0:java-jwt:4.4.0")
+    implementation("org.mindrot:jbcrypt:0.4")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.3")

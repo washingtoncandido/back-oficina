@@ -10,6 +10,12 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.routing.routing
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.call
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.uri
+import io.ktor.server.plugins.callloging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.http.HttpHeaders
@@ -28,8 +34,10 @@ import repository.SqliteStockRepository
 import routes.configureErrorHandling
 import routes.configureStockRoutes
 import routes.configureBackupRoutes
+import routes.configureMetricsRoutes
 import service.StockService
 import service.BackupService
+import service.OperationalMetrics
 import java.lang.reflect.Type
 import java.time.Instant
 
@@ -40,6 +48,21 @@ fun main() {
 }
 
 fun Application.module() {
+    install(CallLogging) {
+        format { call: ApplicationCall ->
+            "method=${call.request.httpMethod.value} path=${call.request.uri} status=${call.response.status()?.value ?: 0}"
+        }
+    }
+
+    intercept(ApplicationCallPipeline.Call) {
+        OperationalMetrics.recordRequest()
+        try {
+            proceed()
+        } finally {
+            OperationalMetrics.recordResponse(call.response.status()?.value ?: 200)
+        }
+    }
+
     install(ContentNegotiation) {
         gson {
             registerTypeAdapter(Instant::class.java, InstantAdapter())
@@ -103,6 +126,7 @@ fun Application.module() {
 
     configureStockRoutes(service, authService)
     configureBackupRoutes(authService, BackupService())
+    configureMetricsRoutes(authService)
 }
 
 private class InstantAdapter : JsonSerializer<Instant>, JsonDeserializer<Instant> {

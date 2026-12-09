@@ -20,8 +20,10 @@ O projeto está na branch `develop`, com as seguintes fases implementadas:
 - Backup, listagem e restauração do banco SQLite.
 - Validação de integridade dos backups.
 - Auditoria do usuário responsável em cada movimentação de estoque.
+- Logs estruturados das requisições HTTP.
+- Métricas básicas de requisições, respostas e movimentações.
 
-Última fase concluída: auditoria de movimentações com usuário autenticado.
+Última fase concluída: observabilidade operacional com logs e métricas.
 
 ## Arquitetura
 
@@ -172,6 +174,12 @@ Tipos de movimentação:
 
 Cada movimentação registrada inclui `actorUsername`, identificando o usuário autenticado responsável pela operação. Movimentações feitas por processos internos podem registrar o valor como nulo.
 
+### Métricas administrativas
+
+- `GET /admin/metrics` — proprietário
+
+A resposta inclui uptime, total de requisições, respostas de sucesso, erros 4xx, erros 5xx e movimentações por tipo (`IN`, `OUT`, `ADJUSTMENT`).
+
 ### Backups
 
 - `GET /admin/backups` — proprietário
@@ -222,6 +230,9 @@ A suíte cobre:
 - Login JWT e perfis.
 - Backup, restauração e integridade.
 - Auditoria do usuário responsável nas movimentações.
+- Métricas operacionais e logs HTTP estruturados.
+- Contadores de requisições, respostas e movimentações.
+- Métricas operacionais e logs HTTP estruturados.
 
 ## Regras do domínio
 
@@ -243,16 +254,17 @@ A suíte cobre:
 - `b783e6b` — autenticação JWT e perfis.
 - `ddab957` — backup e restauração administrativa.
 - `efc61cf` — auditoria do usuário responsável nas movimentações.
+- `26ad1e7` — observabilidade operacional com métricas e logs.
 
 ## Próxima melhoria recomendada
 
-Observabilidade operacional:
+Próxima melhoria técnica recomendada:
 
-- Logs estruturados por operação e usuário.
-- Métricas básicas de entradas, saídas e erros.
-- Histórico administrativo por oficina e perfil.
+- Exportação de métricas em formato Prometheus/OpenMetrics.
+- Rotação e persistência dos logs estruturados.
+- Alertas para erros 5xx e inconsistências de estoque.
+- Histórico administrativo avançado por oficina e perfil.
 - Testes HTTP autenticados com tokens reais.
-- Painel ou exportação de eventos de auditoria.
 
 ## Estrutura ainda fora do escopo
 

@@ -155,6 +155,7 @@ class StockService(private val repository: StockRepository) {
         }
 
         val movement = repository.recordMovement(request, actorUsername)
+        OperationalMetrics.recordStockMovement(movement.movementType.name)
         return StockMovementResponse(movement)
     }
 

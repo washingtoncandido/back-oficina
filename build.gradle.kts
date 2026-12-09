@@ -21,6 +21,7 @@ dependencies {
     implementation("io.ktor:ktor-serialization-gson-jvm:2.3.13")
     implementation("io.ktor:ktor-server-status-pages-jvm:2.3.13")
     implementation("io.ktor:ktor-server-call-logging-jvm:2.3.13")
+    implementation("org.xerial:sqlite-jdbc:3.46.1.3")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.3")

@@ -25,6 +25,16 @@ bin/
 /nbdist/
 /.nb-gradle/
 
+### SQLite ###
+*.db
+*.db-shm
+*.db-wal
+
+### SQLite ###
+*.db
+*.db-shm
+*.db-wal
+
 ### VS Code ###
 .vscode/
 

@@ -10,7 +10,7 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
-import repository.InMemoryStockRepository
+import repository.SqliteStockRepository
 import routes.configureErrorHandling
 import routes.configureStockRoutes
 import service.StockService
@@ -32,7 +32,7 @@ fun Application.module() {
     }
     configureErrorHandling()
 
-    val repository = InMemoryStockRepository()
+    val repository = SqliteStockRepository()
     val service = StockService(repository)
     configureStockRoutes(service)
 }

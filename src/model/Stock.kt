@@ -29,7 +29,8 @@ data class StockMovement(
     val quantity: Int,
     val previousBalance: Int,
     val resultingBalance: Int,
-    val occurredAt: Instant
+    val occurredAt: Instant,
+    val actorUsername: String? = null
 ) {
     init {
         require(id > 0) { "Movement id must be greater than zero" }

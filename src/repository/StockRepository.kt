@@ -34,15 +34,17 @@ interface StockRepository {
         workshopId: Long,
         catalogItemId: Long,
         movementType: MovementType,
-        quantity: Int
+        quantity: Int,
+        actorUsername: String? = null
     ): StockMovement
 
-    fun recordMovement(request: StockMovementRequest): StockMovement =
+    fun recordMovement(request: StockMovementRequest, actorUsername: String? = null): StockMovement =
         recordMovement(
             workshopId = request.workshopId,
             catalogItemId = request.catalogItemId,
             movementType = request.movementType,
-            quantity = request.quantity
+            quantity = request.quantity,
+            actorUsername = actorUsername
         )
 
     fun getWorkshops(): List<Workshop> = getAllWorkshops()

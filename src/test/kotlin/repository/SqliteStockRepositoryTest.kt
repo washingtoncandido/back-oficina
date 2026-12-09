@@ -97,6 +97,17 @@ class SqliteStockRepositoryTest {
     }
 
     @Test
+    fun `persiste usuario responsavel pela movimentacao`() {
+        val databasePath = tempDir.resolve("audit.db").toString()
+        val repository = SqliteStockRepository(databasePath)
+
+        repository.recordMovement(1, 1, MovementType.IN, 5, "vendedor1")
+
+        val movement = SqliteStockRepository(databasePath).getAllMovements().single()
+        assertEquals("vendedor1", movement.actorUsername)
+    }
+
+    @Test
     fun `persiste catalogo criado apos reinicializar`() {
         val databasePath = tempDir.resolve("catalog.db").toString()
         val firstRepository = SqliteStockRepository(databasePath)

@@ -133,7 +133,7 @@ class StockService(private val repository: StockRepository) {
             ?: WorkshopStock(workshopId, catalogItemId, 0)
     }
 
-    fun registerMovement(request: StockMovementRequest): StockMovementResponse {
+    fun registerMovement(request: StockMovementRequest, actorUsername: String? = null): StockMovementResponse {
         validateMovementRequest(request)
         val workshop = getWorkshop(request.workshopId)
         val item = getCatalogItem(request.catalogItemId)
@@ -154,7 +154,7 @@ class StockService(private val repository: StockRepository) {
             )
         }
 
-        val movement = repository.recordMovement(request)
+        val movement = repository.recordMovement(request, actorUsername)
         return StockMovementResponse(movement)
     }
 

@@ -66,12 +66,23 @@ class SqliteStockRepository(
                 previous_balance INTEGER NOT NULL,
                 resulting_balance INTEGER NOT NULL,
                 occurred_at TEXT NOT NULL,
+                actor_username TEXT,
                 FOREIGN KEY (workshop_id) REFERENCES workshops(id),
                 FOREIGN KEY (catalog_item_id) REFERENCES catalog_items(id)
             )"""
         )
         connection.createStatement().use { statement ->
             statements.forEach(statement::execute)
+
+            var actorColumnExists = false
+            statement.executeQuery("PRAGMA table_info(stock_movements)").use { result ->
+                while (result.next()) {
+                    if (result.getString("name") == "actor_username") actorColumnExists = true
+                }
+            }
+            if (!actorColumnExists) {
+                statement.execute("ALTER TABLE stock_movements ADD COLUMN actor_username TEXT")
+            }
         }
         connection.commit()
     }
@@ -225,7 +236,7 @@ class SqliteStockRepository(
 
     override fun getAllMovements(): List<StockMovement> = synchronized(lock) {
         connection().use { connection ->
-            connection.prepareStatement("SELECT id, workshop_id, catalog_item_id, item_type, movement_type, quantity, previous_balance, resulting_balance, occurred_at FROM stock_movements ORDER BY id").use { statement ->
+            connection.prepareStatement("SELECT id, workshop_id, catalog_item_id, item_type, movement_type, quantity, previous_balance, resulting_balance, occurred_at, actor_username FROM stock_movements ORDER BY id").use { statement ->
                 statement.executeQuery().use { result ->
                     buildList { while (result.next()) add(readMovement(result)) }
                 }
@@ -239,7 +250,7 @@ class SqliteStockRepository(
     override fun getMovementsByCatalogItem(catalogItemId: Long): List<StockMovement> =
         getAllMovements().filter { it.catalogItemId == catalogItemId }
 
-    override fun recordMovement(workshopId: Long, catalogItemId: Long, movementType: MovementType, quantity: Int): StockMovement = synchronized(lock) {
+    override fun recordMovement(workshopId: Long, catalogItemId: Long, movementType: MovementType, quantity: Int, actorUsername: String?): StockMovement = synchronized(lock) {
         require(getWorkshopById(workshopId) != null) { "Unknown workshop: $workshopId" }
         val item = getCatalogItemById(catalogItemId) ?: throw IllegalArgumentException("Unknown catalog item: $catalogItemId")
         require(item.itemType == ItemType.PECA) { "A SERVICO cannot have stock movements" }
@@ -270,7 +281,7 @@ class SqliteStockRepository(
                 }
 
                 val movementInsert = connection.prepareStatement(
-                    "INSERT INTO stock_movements(workshop_id, catalog_item_id, item_type, movement_type, quantity, previous_balance, resulting_balance, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO stock_movements(workshop_id, catalog_item_id, item_type, movement_type, quantity, previous_balance, resulting_balance, occurred_at, actor_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     java.sql.Statement.RETURN_GENERATED_KEYS
                 )
                 movementInsert.use { statement ->
@@ -278,10 +289,12 @@ class SqliteStockRepository(
                     statement.setString(4, movementType.name); statement.setInt(5, quantity); statement.setInt(6, previous)
                     val occurredAt = Instant.now()
                     statement.setInt(7, resulting); statement.setString(8, occurredAt.toString())
+                    if (actorUsername == null) statement.setNull(9, java.sql.Types.VARCHAR)
+                    else statement.setString(9, actorUsername)
                     statement.executeUpdate()
                     val movementId = statement.generatedKeys.use { keys -> if (keys.next()) keys.getLong(1) else throw IllegalStateException("Movement id was not generated") }
                     connection.createStatement().use { statement -> statement.execute("COMMIT") }
-                    return@synchronized StockMovement(movementId, workshopId, catalogItemId, item.itemType, movementType, quantity, previous, resulting, occurredAt)
+                    return@synchronized StockMovement(movementId, workshopId, catalogItemId, item.itemType, movementType, quantity, previous, resulting, occurredAt, actorUsername)
                 }
             } catch (exception: Exception) {
                 connection.createStatement().use { statement -> statement.execute("ROLLBACK") }
@@ -303,6 +316,7 @@ class SqliteStockRepository(
             id = result.getLong(1), workshopId = result.getLong(2), catalogItemId = result.getLong(3),
             itemType = ItemType.valueOf(result.getString(4)), movementType = MovementType.valueOf(result.getString(5)),
             quantity = result.getInt(6), previousBalance = result.getInt(7), resultingBalance = result.getInt(8),
-            occurredAt = Instant.parse(result.getString(9))
+            occurredAt = Instant.parse(result.getString(9)),
+            actorUsername = result.getString(10)
         )
 }

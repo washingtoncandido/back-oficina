@@ -129,7 +129,8 @@ class InMemoryStockRepository(
         workshopId: Long,
         catalogItemId: Long,
         movementType: MovementType,
-        quantity: Int
+        quantity: Int,
+        actorUsername: String?
     ): StockMovement = synchronized(lock) {
         require(workshops.containsKey(workshopId)) { "Unknown workshop: $workshopId" }
 
@@ -159,7 +160,8 @@ class InMemoryStockRepository(
             quantity = quantity,
             previousBalance = previous,
             resultingBalance = resulting,
-            occurredAt = Instant.now()
+            occurredAt = Instant.now(),
+            actorUsername = actorUsername
         )
 
         stocks[workshopId to catalogItemId] = WorkshopStock(

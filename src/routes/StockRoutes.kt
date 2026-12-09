@@ -122,7 +122,8 @@ fun Route.stockRoutes(service: StockService, authService: AuthService? = null) {
             if (request.workshopId <= 0 || request.catalogItemId <= 0 || request.quantity == 0) {
                 throw IllegalArgumentException("Workshop id, catalog item id and movement quantity must be valid")
             }
-            call.respond(HttpStatusCode.Created, service.registerMovement(request))
+            val actorUsername = call.principal<JWTPrincipal>()?.payload?.getClaim("username")?.asString()
+            call.respond(HttpStatusCode.Created, service.registerMovement(request, actorUsername))
         }
     }
 }

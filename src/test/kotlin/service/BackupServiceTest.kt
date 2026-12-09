@@ -3,6 +3,7 @@ package service
 import model.MovementType
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import repository.SqliteDatabaseProvider
 import repository.SqliteStockRepository
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,8 +19,9 @@ class BackupServiceTest {
     fun `cria backup valido e lista arquivo`() {
         val databasePath = tempDir.resolve("oficinas.db").toString()
         val backupDirectory = tempDir.resolve("backups").toString()
-        SqliteStockRepository(databasePath)
-        val service = BackupService(databasePath, backupDirectory)
+        val provider = SqliteDatabaseProvider(databasePath)
+        SqliteStockRepository(provider)
+        val service = BackupService(provider, backupDirectory)
 
         val backup = service.createBackup()
 
@@ -33,8 +35,9 @@ class BackupServiceTest {
     fun `restaura banco e recupera estoque anterior`() {
         val databasePath = tempDir.resolve("restore.db").toString()
         val backupDirectory = tempDir.resolve("restore-backups").toString()
-        val repository = SqliteStockRepository(databasePath)
-        val service = BackupService(databasePath, backupDirectory)
+        val provider = SqliteDatabaseProvider(databasePath)
+        val repository = SqliteStockRepository(provider)
+        val service = BackupService(provider, backupDirectory)
 
         val backup = service.createBackup()
         repository.recordMovement(1, 1, MovementType.IN, 5)
@@ -49,10 +52,8 @@ class BackupServiceTest {
 
     @Test
     fun `backup inexistente gera erro padronizado`() {
-        val service = BackupService(
-            tempDir.resolve("missing.db").toString(),
-            tempDir.resolve("backups").toString()
-        )
+        val provider = SqliteDatabaseProvider(tempDir.resolve("missing.db").toString())
+        val service = BackupService(provider, tempDir.resolve("backups").toString())
 
         val exception = assertFailsWith<BackupNotFoundException> {
             service.restoreBackup("ausente.db")

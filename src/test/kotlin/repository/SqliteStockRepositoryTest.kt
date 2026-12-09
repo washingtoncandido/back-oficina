@@ -11,10 +11,84 @@ import kotlin.test.assertNotNull
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import repository.SqliteDatabaseProvider
+import repository.SqliteSchemaInitializer
 
 class SqliteStockRepositoryTest {
     @TempDir
     lateinit var tempDir: Path
+
+    @Test
+    fun `provedor habilita configuracoes sqlite em toda conexao`() {
+        val databasePath = tempDir.resolve("provider.db").toString()
+        val provider = SqliteDatabaseProvider(databasePath)
+
+        provider.openConnection().use { connection ->
+            connection.createStatement().use { statement ->
+                val foreignKeys = statement.executeQuery("PRAGMA foreign_keys").use { result ->
+                    assertEquals(true, result.next())
+                    result.getInt(1)
+                }
+                val busyTimeout = statement.executeQuery("PRAGMA busy_timeout").use { result ->
+                    assertEquals(true, result.next())
+                    result.getInt(1)
+                }
+
+                assertEquals(1, foreignKeys)
+                assertEquals(10000, busyTimeout)
+            }
+        }
+    }
+
+    @Test
+    fun `inicializador central cria o esquema e aplica migracoes repetidamente`() {
+        val databasePath = tempDir.resolve("schema.db").toString()
+        val provider = SqliteDatabaseProvider(databasePath)
+
+        provider.openConnection().use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("""CREATE TABLE stock_movements (
+                    id INTEGER PRIMARY KEY,
+                    workshop_id INTEGER NOT NULL,
+                    catalog_item_id INTEGER NOT NULL,
+                    item_type TEXT NOT NULL,
+                    movement_type TEXT NOT NULL,
+                    quantity INTEGER NOT NULL,
+                    previous_balance INTEGER NOT NULL,
+                    resulting_balance INTEGER NOT NULL,
+                    occurred_at TEXT NOT NULL
+                )""")
+                statement.execute("""CREATE TABLE customers (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    contact1 TEXT NOT NULL,
+                    contact2 TEXT,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )""")
+            }
+        }
+
+        SqliteSchemaInitializer(provider).initialize()
+        SqliteSchemaInitializer(provider).initialize()
+
+        provider.openConnection().use { connection ->
+            connection.createStatement().use { statement ->
+                fun hasColumn(table: String, column: String): Boolean {
+                    statement.executeQuery("PRAGMA table_info($table)").use { result ->
+                        while (result.next()) if (result.getString("name") == column) return true
+                    }
+                    return false
+                }
+
+                assertEquals(true, hasColumn("stock_movements", "actor_username"))
+                assertEquals(true, hasColumn("customers", "email"))
+                assertEquals(3, statement.executeQuery("SELECT COUNT(*) FROM schema_migrations").use { result ->
+                    result.next()
+                    result.getInt(1)
+                })
+            }
+        }
+    }
 
     @Test
     fun `persiste movimentacao apos reinicializar o repositorio`() {

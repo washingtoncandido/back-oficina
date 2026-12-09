@@ -2,30 +2,21 @@ package repository
 
 import model.AppUser
 import model.UserRole
-import java.sql.DriverManager
 
-class SqliteUserRepository(
-    private val databasePath: String = System.getenv("DATABASE_PATH") ?: "oficinas.db"
+class SqliteUserRepository constructor(
+    private val databaseProvider: DatabaseProvider
 ) : UserRepository {
 
+    constructor(databasePath: String) : this(SqliteDatabaseProvider(databasePath))
+
+    constructor() : this(SqliteDatabaseProvider.fromEnvironment())
+
     init {
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
-            connection.createStatement().use { statement ->
-                statement.execute("PRAGMA foreign_keys = ON")
-                statement.execute("""CREATE TABLE IF NOT EXISTS app_users (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    username TEXT NOT NULL UNIQUE,
-                    password_hash TEXT NOT NULL,
-                    role TEXT NOT NULL,
-                    workshop_id INTEGER,
-                    FOREIGN KEY (workshop_id) REFERENCES workshops(id)
-                )""")
-            }
-        }
+        SqliteSchemaInitializer(databaseProvider).initialize()
     }
 
     override fun findByUsername(username: String): Pair<AppUser, String>? {
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
+        databaseProvider.openConnection().use { connection ->
             connection.prepareStatement(
                 "SELECT id, username, password_hash, role, workshop_id FROM app_users WHERE username = ?"
             ).use { statement ->
@@ -46,7 +37,7 @@ class SqliteUserRepository(
     }
 
     override fun create(username: String, passwordHash: String, role: UserRole, workshopId: Long?) {
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
+        databaseProvider.openConnection().use { connection ->
             connection.prepareStatement(
                 "INSERT OR IGNORE INTO app_users(username, password_hash, role, workshop_id) VALUES (?, ?, ?, ?)"
             ).use { statement ->

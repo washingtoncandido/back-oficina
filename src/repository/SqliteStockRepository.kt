@@ -8,137 +8,24 @@ import model.Workshop
 import model.WorkshopStock
 import java.math.BigDecimal
 import java.sql.Connection
-import java.sql.DriverManager
 import java.time.Instant
 
-class SqliteStockRepository(
-    private val databasePath: String = System.getenv("DATABASE_PATH") ?: "oficinas.db"
+class SqliteStockRepository constructor(
+    private val databaseProvider: DatabaseProvider
 ) : StockRepository {
+
+    constructor(databasePath: String) : this(SqliteDatabaseProvider(databasePath))
+
+    constructor() : this(SqliteDatabaseProvider.fromEnvironment())
 
     private val lock = Any()
 
     init {
-        synchronized(lock) {
-            connection().use { connection ->
-                createSchema(connection)
-                seedData(connection)
-            }
-        }
+        SqliteSchemaInitializer(databaseProvider).initialize()
     }
 
-    private fun connection(): Connection =
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").apply {
-            autoCommit = false
-            createStatement().use { statement ->
-                statement.execute("PRAGMA foreign_keys = ON")
-                statement.execute("PRAGMA busy_timeout = 10000")
-            }
-        }
+    private fun connection(): Connection = databaseProvider.openConnection(autoCommit = false)
 
-    private fun createSchema(connection: Connection) {
-        val statements = listOf(
-            """CREATE TABLE IF NOT EXISTS workshops (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                location TEXT NOT NULL
-            )""",
-            """CREATE TABLE IF NOT EXISTS catalog_items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                description TEXT NOT NULL,
-                item_type TEXT NOT NULL,
-                price TEXT NOT NULL
-            )""",
-            """CREATE TABLE IF NOT EXISTS workshop_stock (
-                workshop_id INTEGER NOT NULL,
-                catalog_item_id INTEGER NOT NULL,
-                quantity INTEGER NOT NULL CHECK (quantity >= 0),
-                PRIMARY KEY (workshop_id, catalog_item_id),
-                FOREIGN KEY (workshop_id) REFERENCES workshops(id),
-                FOREIGN KEY (catalog_item_id) REFERENCES catalog_items(id)
-            )""",
-            """CREATE TABLE IF NOT EXISTS stock_movements (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                workshop_id INTEGER NOT NULL,
-                catalog_item_id INTEGER NOT NULL,
-                item_type TEXT NOT NULL,
-                movement_type TEXT NOT NULL,
-                quantity INTEGER NOT NULL,
-                previous_balance INTEGER NOT NULL,
-                resulting_balance INTEGER NOT NULL,
-                occurred_at TEXT NOT NULL,
-                actor_username TEXT,
-                FOREIGN KEY (workshop_id) REFERENCES workshops(id),
-                FOREIGN KEY (catalog_item_id) REFERENCES catalog_items(id)
-            )"""
-        )
-        connection.createStatement().use { statement ->
-            statements.forEach(statement::execute)
-
-            var actorColumnExists = false
-            statement.executeQuery("PRAGMA table_info(stock_movements)").use { result ->
-                while (result.next()) {
-                    if (result.getString("name") == "actor_username") actorColumnExists = true
-                }
-            }
-            if (!actorColumnExists) {
-                statement.execute("ALTER TABLE stock_movements ADD COLUMN actor_username TEXT")
-            }
-        }
-        connection.commit()
-    }
-
-    private fun seedData(connection: Connection) {
-        val workshopCount = connection.prepareStatement("SELECT COUNT(*) FROM workshops").use { statement ->
-            statement.executeQuery().use { result -> if (result.next()) result.getInt(1) else 0 }
-        }
-        if (workshopCount == 0) {
-            connection.prepareStatement("INSERT INTO workshops(id, name, location) VALUES (?, ?, ?)" ).use { statement ->
-                listOf(
-                    Triple(1L, "OFICINA CENTRAL", "CENTRO"),
-                    Triple(2L, "OFICINA NORTE", "ZONA NORTE"),
-                    Triple(3L, "OFICINA SUL", "ZONA SUL")
-                ).forEach { (id, name, location) ->
-                    statement.setLong(1, id); statement.setString(2, name); statement.setString(3, location)
-                    statement.addBatch()
-                }
-                statement.executeBatch()
-            }
-        }
-
-        val catalogCount = connection.prepareStatement("SELECT COUNT(*) FROM catalog_items").use { statement ->
-            statement.executeQuery().use { result -> if (result.next()) result.getInt(1) else 0 }
-        }
-        if (catalogCount == 0) {
-            connection.prepareStatement("INSERT INTO catalog_items(id, description, item_type, price) VALUES (?, ?, ?, ?)" ).use { statement ->
-                val items = listOf(
-                    Triple(1L, "BIELA FAZER 150 / XTZ 150 CROSSER AUDAX", "89.90" to ItemType.PECA),
-                    Triple(2L, "ROLAMENTO 6305 ZZ C3 TKN", "42.50" to ItemType.PECA),
-                    Triple(3L, "KIT CORRENTE FAZER 250 / LANDER 250 RK", "210.00" to ItemType.PECA),
-                    Triple(4L, "TROCA DE ÓLEO E FILTRO", "75.00" to ItemType.SERVICO)
-                )
-                items.forEach { (id, description, priceAndType) ->
-                    statement.setLong(1, id); statement.setString(2, description)
-                    statement.setString(3, priceAndType.second.name); statement.setString(4, priceAndType.first)
-                    statement.addBatch()
-                }
-                statement.executeBatch()
-            }
-
-            connection.prepareStatement("INSERT INTO workshop_stock(workshop_id, catalog_item_id, quantity) VALUES (?, ?, ?)" ).use { statement ->
-                val stocks = listOf(
-                    Triple(1L, 1L, 12), Triple(1L, 2L, 20), Triple(1L, 3L, 8),
-                    Triple(2L, 1L, 7), Triple(2L, 2L, 15), Triple(2L, 3L, 5),
-                    Triple(3L, 1L, 9), Triple(3L, 2L, 18), Triple(3L, 3L, 6)
-                )
-                stocks.forEach { (workshopId, itemId, quantity) ->
-                    statement.setLong(1, workshopId); statement.setLong(2, itemId); statement.setInt(3, quantity)
-                    statement.addBatch()
-                }
-                statement.executeBatch()
-            }
-        }
-        connection.commit()
-    }
 
     override fun getAllWorkshops(): List<Workshop> = synchronized(lock) {
         connection().use { connection ->

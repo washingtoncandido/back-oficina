@@ -6,16 +6,17 @@ import model.BackupRestoreResponse
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.Path
-import java.sql.DriverManager
+import repository.DatabaseProvider
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 class BackupService(
-    private val databasePath: String = System.getenv("DATABASE_PATH") ?: "oficinas.db",
-    private val backupDirectory: String = System.getenv("BACKUP_DIRECTORY") ?: "backups"
+    private val databaseProvider: DatabaseProvider,
+    backupDirectory: String = System.getenv("BACKUP_DIRECTORY") ?: "backups"
 ) {
     private val directory: Path = Path.of(backupDirectory)
+    private val databasePath: String = databaseProvider.databasePath
 
     fun createBackup(): BackupResponse {
         Files.createDirectories(directory)
@@ -29,7 +30,7 @@ class BackupService(
             throw InvalidBackupException("Database file was not found: $database")
         }
 
-        DriverManager.getConnection("jdbc:sqlite:${database.toString()}").use { connection ->
+        databaseProvider.openConnection(database.toString()).use { connection ->
             connection.createStatement().use { statement ->
                 val escaped = backup.toAbsolutePath().toString().replace("'", "''")
                 statement.execute("VACUUM INTO '$escaped'")
@@ -91,7 +92,7 @@ class BackupService(
         }
 
         try {
-            DriverManager.getConnection("jdbc:sqlite:${path.toAbsolutePath()}").use { connection ->
+            databaseProvider.openConnection(path.toAbsolutePath().toString()).use { connection ->
                 connection.createStatement().use { statement ->
                     statement.executeQuery("PRAGMA integrity_check").use { result ->
                         if (!result.next() || result.getString(1) != "ok") {

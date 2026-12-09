@@ -1,37 +1,17 @@
 package repository
 
 import model.Customer
-import java.sql.DriverManager
 
-class SqliteCustomerRepository(
-    private val databasePath: String = System.getenv("DATABASE_PATH") ?: "oficinas.db"
+class SqliteCustomerRepository constructor(
+    private val databaseProvider: DatabaseProvider
 ) : CustomerRepository {
 
-    init {
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
-            connection.createStatement().use { statement ->
-                statement.execute("PRAGMA busy_timeout = 10000")
-                statement.execute("""CREATE TABLE IF NOT EXISTS customers (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name TEXT NOT NULL,
-                    email TEXT,
-                    contact1 TEXT NOT NULL,
-                    contact2 TEXT,
-                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )""")
-                var emailColumnExists = false
-                statement.executeQuery("PRAGMA table_info(customers)").use { result ->
-                    while (result.next()) {
-                        if (result.getString("name") == "email") emailColumnExists = true
-                    }
-                }
-                if (!emailColumnExists) statement.execute("ALTER TABLE customers ADD COLUMN email TEXT")
+    constructor(databasePath: String) : this(SqliteDatabaseProvider(databasePath))
 
-                statement.execute("CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)")
-                statement.execute("CREATE INDEX IF NOT EXISTS idx_customers_contact1 ON customers(contact1)")
-                statement.execute("CREATE INDEX IF NOT EXISTS idx_customers_contact2 ON customers(contact2)")
-            }
-        }
+    constructor() : this(SqliteDatabaseProvider.fromEnvironment())
+
+    init {
+        SqliteSchemaInitializer(databaseProvider).initialize()
     }
 
     override fun create(name: String, email: String?, contact1: String, contact2: String?): Customer {
@@ -47,7 +27,7 @@ class SqliteCustomerRepository(
         require(normalizedContact1.isNotBlank()) { "Customer primary contact is required" }
 
         var created: Customer? = null
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
+        databaseProvider.openConnection().use { connection ->
             val statement = connection.prepareStatement(
                 "INSERT INTO customers(name, email, contact1, contact2) VALUES (?, ?, ?, ?)",
                 java.sql.Statement.RETURN_GENERATED_KEYS
@@ -72,7 +52,7 @@ class SqliteCustomerRepository(
 
     override fun getById(customerId: Long): Customer? {
         var customer: Customer? = null
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
+        databaseProvider.openConnection().use { connection ->
             connection.prepareStatement("SELECT id, name, email, contact1, contact2 FROM customers WHERE id = ?").use { statement ->
                 statement.setLong(1, customerId)
                 statement.executeQuery().use { result ->
@@ -85,7 +65,7 @@ class SqliteCustomerRepository(
 
     override fun getAll(): List<Customer> {
         val customers = mutableListOf<Customer>()
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
+        databaseProvider.openConnection().use { connection ->
             connection.prepareStatement("SELECT id, name, email, contact1, contact2 FROM customers ORDER BY name, id").use { statement ->
                 statement.executeQuery().use { result ->
                     while (result.next()) customers += readCustomer(result)
@@ -100,7 +80,7 @@ class SqliteCustomerRepository(
         if (normalizedQuery.isEmpty()) return getAll()
 
         val customers = mutableListOf<Customer>()
-        DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
+        databaseProvider.openConnection().use { connection ->
             connection.prepareStatement(
                 """                SELECT id, name, email, contact1, contact2 FROM customers
                    WHERE LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(contact1) LIKE ? OR LOWER(contact2) LIKE ?

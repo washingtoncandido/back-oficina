@@ -32,6 +32,8 @@ import routes.authRoutes
 import service.AuthService
 import repository.SqliteStockRepository
 import repository.SqliteCustomerRepository
+import repository.SqliteDatabaseProvider
+import repository.SqliteSchemaInitializer
 import routes.configureErrorHandling
 import routes.configureStockRoutes
 import routes.configureBackupRoutes
@@ -114,7 +116,9 @@ fun Application.module() {
         }
     }
 
-    val userRepository = SqliteUserRepository()
+    val databaseProvider = SqliteDatabaseProvider.fromEnvironment()
+    SqliteSchemaInitializer(databaseProvider).initialize()
+    val userRepository = SqliteUserRepository(databaseProvider)
     val ownerUsername = System.getenv("ADMIN_USERNAME") ?: "owner"
     val ownerPassword = System.getenv("ADMIN_PASSWORD") ?: "change-me"
     userRepository.create(ownerUsername, BCrypt.hashpw(ownerPassword, BCrypt.gensalt()), UserRole.OWNER, null)
@@ -124,13 +128,13 @@ fun Application.module() {
         authRoutes(authService)
     }
 
-    val repository = SqliteStockRepository()
+    val repository = SqliteStockRepository(databaseProvider)
     val service = StockService(repository)
 
     configureStockRoutes(service, authService)
-    configureBackupRoutes(authService, BackupService())
+    configureBackupRoutes(authService, BackupService(databaseProvider))
     configureMetricsRoutes(authService)
-    configureCustomerRoutes(authService, CustomerService(SqliteCustomerRepository()))
+    configureCustomerRoutes(authService, CustomerService(SqliteCustomerRepository(databaseProvider)))
 }
 
 private class InstantAdapter : JsonSerializer<Instant>, JsonDeserializer<Instant> {

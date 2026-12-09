@@ -24,8 +24,13 @@ O projeto está na branch `develop`, com as seguintes fases implementadas:
 - Métricas básicas de requisições, respostas e movimentações.
 - Exportação compatível com Prometheus em `/metrics`.
 - Cadastro rápido de clientes com nome, email opcional e dois contatos telefônicos.
+- Centralização das conexões SQLite em `DatabaseProvider` e `SqliteDatabaseProvider`.
+- Configuração compartilhada de `busy_timeout` e `foreign_keys` em todas as conexões SQLite.
+- Composição única do banco: usuários, estoque, clientes e backups recebem o mesmo `DatabaseProvider`.
+- Inicialização e migração centralizadas em `SqliteSchemaInitializer`.
+- Migrações registradas em `schema_migrations` e reexecutáveis sem duplicar alterações.
 
-Última fase concluída: observabilidade operacional com logs e métricas.
+Última fase concluída: Fase 4 da melhoria arquitetural — inicialização SQLite centralizada. O `Main.kt` cria o esquema pelo `SqliteSchemaInitializer` antes de construir os repositórios. Tabelas, índices, migrações e dados iniciais deixaram de ser responsabilidade dos repositórios individuais. O provedor continua centralizando conexões, PRAGMAs e o caminho ativo do banco.
 
 ## Arquitetura
 
@@ -39,6 +44,8 @@ src/
   routes/      Rotas REST e tratamento HTTP
   test/        Testes unitários, integração SQLite e endpoints HTTP
 ```
+
+Na melhoria arquitetural, as implementações SQLite recebem um `DatabaseProvider`. Ele centraliza o caminho do banco, a abertura de conexões e os PRAGMAs `busy_timeout` e `foreign_keys`. O `SqliteSchemaInitializer` centraliza tabelas, índices, migrações por versão e seeds iniciais. Estoque, usuários, clientes e backups compartilham a mesma infraestrutura sem chamarem `DriverManager` diretamente ou configurarem caminhos independentes.
 
 Dependências principais:
 
@@ -129,6 +136,77 @@ Perfis disponíveis:
 - `OWNER`: proprietário com acesso administrativo.
 
 Sem token, as rotas protegidas retornam `401`. Perfis sem permissão retornam `403`.
+
+## Fluxo de atendimento da loja
+
+O fluxo abaixo representa a operação planejada do balcão até a conclusão do atendimento:
+
+```text
+Cliente chega à oficina
+        |
+        v
+Vendedor identifica o pedido
+        |
+        +--> Compra de PEÇA
+        |       |
+        |       +--> Identifica ou cadastra o cliente
+        |       +--> Coleta moto: placa, marca, modelo e ano
+        |       +--> Coleta preferência: peça ORIGINAL ou SIMILAR
+        |       +--> Pesquisa o catálogo e o estoque das 3 oficinas
+        |       +--> Confirma disponibilidade na oficina atual
+        |       +--> Monta a venda e confirma pagamento
+        |       +--> Dá baixa no estoque no momento definido pela venda
+        |
+        +--> Solicitação de SERVIÇO
+                |
+                +--> Identifica ou cadastra o cliente
+                +--> Coleta moto: placa, marca, modelo e ano
+                +--> Coleta o problema, solicitação e observações
+                +--> Mecânico avalia a moto e monta o orçamento
+                +--> Cliente aprova o serviço
+                +--> Serviço é executado e registrado
+                +--> Peças usadas são baixadas conforme o fluxo comercial
+                +--> Nota/faturamento é gerado depois, conforme a fase futura
+```
+
+### Dados coletados no atendimento
+
+| Informação | Obrigatória | Observação |
+|---|---:|---|
+| Nome do cliente | Sim | Identifica o cadastro do cliente. |
+| E-mail | Não | Deve ser válido quando informado. |
+| Contato 1 | Sim | Número principal de celular ou telefone. |
+| Contato 2 | Não | Número secundário de celular ou telefone. |
+| Placa da moto | Sim, para PEÇA ou SERVIÇO | Identifica a motocicleta do atendimento. |
+| Marca da moto | Sim, para PEÇA ou SERVIÇO | Exemplo: Yamaha, Honda. |
+| Modelo da moto | Sim, para PEÇA ou SERVIÇO | Exemplo: Fazer 150, Bros 160. |
+| Ano da moto | Sim, para PEÇA ou SERVIÇO | Permite localizar peças compatíveis. |
+| Tipo da demanda | Sim | PEÇA ou SERVIÇO. |
+| Preferência de peça | Conforme o pedido | ORIGINAL ou SIMILAR. |
+
+### Separação entre peça e serviço
+
+- **PEÇA:** possui preço próprio, descrição em CAIXA ALTA no padrão `TIPO + MODELO(S) + MARCA/ESPECIFICAÇÃO` e movimenta estoque.
+- **SERVIÇO:** possui preço fixo, não movimenta estoque diretamente e pode exigir peças adicionais durante a execução.
+- Cada oficina mantém seu próprio estoque das três unidades. Consultas consolidadas podem comparar saldos, sempre destacando a oficina atual.
+- O momento exato da baixa de estoque, a transferência entre oficinas e o formato final da nota ainda não estão definidos.
+
+### Estado atual versus próximas etapas
+
+Já disponível:
+
+- Cadastro rápido de clientes.
+- Consulta e movimentação de estoque nas três oficinas.
+- Catálogo separado entre PEÇA e SERVIÇO.
+- Perfis de vendedor, mecânico e proprietário.
+
+Ainda não disponível neste fluxo:
+
+- Cadastro de motocicleta vinculado ao cliente.
+- Registro da demanda comercial como venda ou solicitação de serviço.
+- Avaliação técnica e orçamento pelo mecânico.
+- Aprovação, execução e faturamento da venda ou do serviço.
+- Geração da nota fiscal/documento comercial.
 
 ## Principais endpoints
 
@@ -295,7 +373,7 @@ A suíte cobre:
 
 ## Próxima melhoria recomendada
 
-Próxima melhoria recomendada:
+Próxima melhoria arquitetural concluída. Próxima etapa funcional recomendada:
 
 - Pré-cadastro da moto vinculada ao cliente.
 - Solicitação de PEÇA ou SERVIÇO no atendimento.
@@ -308,7 +386,7 @@ Próxima melhoria recomendada:
 
 Ainda não foram implementados:
 
-- Atendimento e pré-cadastro de clientes.
+- Cadastro de motocicleta vinculado ao cliente.
 - Descontos e código de autorização do dono.
 - Revisão técnica da moto.
 - Geração e envio manual de documentos.

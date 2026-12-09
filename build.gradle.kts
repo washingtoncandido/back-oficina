@@ -22,9 +22,11 @@ dependencies {
     implementation("io.ktor:ktor-server-status-pages-jvm:2.3.13")
     implementation("io.ktor:ktor-server-call-logging-jvm:2.3.13")
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    implementation("io.ktor:ktor-server-cors-jvm:2.3.13")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.3")
+    testImplementation("io.ktor:ktor-server-tests-jvm:2.3.13")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

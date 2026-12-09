@@ -23,11 +23,13 @@ fun Application.configureErrorHandling() {
                 is ContentTransformationException,
                 is IllegalArgumentException,
                 is NumberFormatException -> HttpStatusCode.BadRequest
-                else -> HttpStatusCode.BadRequest
+                else -> HttpStatusCode.InternalServerError
             }
 
             val response = if (cause is StockDomainException) {
                 ErrorResponse(cause.code, cause.message)
+            } else if (status == HttpStatusCode.InternalServerError) {
+                ErrorResponse("INTERNAL_SERVER_ERROR", "Internal server error")
             } else {
                 ErrorResponse("INVALID_REQUEST", cause.message ?: "Invalid or malformed request")
             }

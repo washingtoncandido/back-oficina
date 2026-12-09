@@ -1,5 +1,6 @@
 package routes
 
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.call
@@ -8,6 +9,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.options
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import model.CreateCatalogItemRequest
@@ -73,6 +75,18 @@ fun Routing.stockRoutes(service: StockService) {
     }
 
     route("/stock-movements") {
+        options {
+            val origin = call.request.headers[HttpHeaders.Origin]
+            if (origin != null && (
+                    origin.startsWith("http://localhost") || origin.startsWith("https://localhost") ||
+                    origin.startsWith("http://127.0.0.1") || origin.startsWith("https://127.0.0.1")
+                )) {
+                call.response.headers.append(HttpHeaders.AccessControlAllowOrigin, origin)
+                call.response.headers.append(HttpHeaders.AccessControlAllowMethods, "GET, POST, PUT, DELETE")
+                call.response.headers.append(HttpHeaders.AccessControlAllowHeaders, "Content-Type, Authorization")
+            }
+            call.respond(HttpStatusCode.OK)
+        }
         get {
             val workshopId = call.request.queryParameters["workshopId"]
                 ?.toPositiveLong("workshopId")
@@ -92,6 +106,9 @@ fun Routing.stockRoutes(service: StockService) {
         }
         post {
             val request = call.receive<StockMovementRequest>()
+            if (request.workshopId <= 0 || request.catalogItemId <= 0 || request.quantity == 0) {
+                throw IllegalArgumentException("Workshop id, catalog item id and movement quantity must be valid")
+            }
             call.respond(HttpStatusCode.Created, service.registerMovement(request))
         }
     }

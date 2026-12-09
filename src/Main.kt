@@ -10,6 +10,9 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.cors.routing.CORS
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import repository.SqliteStockRepository
 import routes.configureErrorHandling
 import routes.configureStockRoutes
@@ -30,6 +33,36 @@ fun Application.module() {
             setPrettyPrinting()
         }
     }
+    install(CORS) {
+        allowHeader(HttpHeaders.ContentType)
+        allowHeader(HttpHeaders.Authorization)
+        allowMethod(HttpMethod.Get)
+        allowMethod(HttpMethod.Post)
+        allowMethod(HttpMethod.Put)
+        allowMethod(HttpMethod.Delete)
+
+        val configuredHosts = System.getenv("CORS_ALLOWED_HOSTS")
+            ?.split(',')
+            ?.map(String::trim)
+            ?.filter(String::isNotEmpty)
+            .orEmpty()
+
+        val hosts = if (configuredHosts.isEmpty()) listOf("localhost", "127.0.0.1") else configuredHosts
+        hosts.forEach { host ->
+            val parts = host.split("://", limit = 2)
+            if (parts.size == 2) {
+                allowHost(parts[1], listOf(parts[0]))
+            } else {
+                allowHost(host, listOf("http", "https"))
+            }
+        }
+
+        allowOrigins { origin ->
+            origin.startsWith("http://localhost") || origin.startsWith("https://localhost") ||
+                origin.startsWith("http://127.0.0.1") || origin.startsWith("https://127.0.0.1")
+        }
+    }
+
     configureErrorHandling()
 
     val repository = SqliteStockRepository()

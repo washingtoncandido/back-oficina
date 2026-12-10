@@ -11,6 +11,8 @@ class SqliteSchemaInitializer(private val databaseProvider: DatabaseProvider) {
             applyMigration(connection, 1, "base_schema") { createBaseSchema(connection) }
             applyMigration(connection, 2, "stock_movement_actor") { ensureColumn(connection, "stock_movements", "actor_username", "TEXT") }
             applyMigration(connection, 3, "customer_email") { ensureColumn(connection, "customers", "email", "TEXT") }
+            applyMigration(connection, 4, "motorcycles") { createMotorcyclesTable(connection) }
+            applyMigration(connection, 5, "service_requests") { createServiceRequestsTable(connection) }
             seedData(connection)
             connection.commit()
         }
@@ -102,6 +104,48 @@ class SqliteSchemaInitializer(private val databaseProvider: DatabaseProvider) {
         )
         connection.createStatement().use { statement ->
             statements.forEach(statement::execute)
+        }
+    }
+
+    private fun createMotorcyclesTable(connection: Connection) {
+        connection.createStatement().use { statement ->
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS motorcycles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    customer_id INTEGER NOT NULL,
+                    plate TEXT NOT NULL,
+                    brand TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    year INTEGER NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(customer_id, plate),
+                    FOREIGN KEY (customer_id) REFERENCES customers(id)
+                )
+            """)
+            statement.execute("CREATE INDEX IF NOT EXISTS idx_motorcycles_customer ON motorcycles(customer_id)")
+            statement.execute("CREATE INDEX IF NOT EXISTS idx_motorcycles_plate ON motorcycles(plate)")
+        }
+    }
+
+    private fun createServiceRequestsTable(connection: Connection) {
+        connection.createStatement().use { statement ->
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS service_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    customer_id INTEGER NOT NULL,
+                    motorcycle_id INTEGER,
+                    catalog_item_id INTEGER NOT NULL,
+                    item_type TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    price TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (customer_id) REFERENCES customers(id),
+                    FOREIGN KEY (motorcycle_id) REFERENCES motorcycles(id),
+                    FOREIGN KEY (catalog_item_id) REFERENCES catalog_items(id)
+                )
+            """)
+            statement.execute("CREATE INDEX IF NOT EXISTS idx_service_requests_customer ON service_requests(customer_id)")
+            statement.execute("CREATE INDEX IF NOT EXISTS idx_service_requests_motorcycle ON service_requests(motorcycle_id)")
         }
     }
 

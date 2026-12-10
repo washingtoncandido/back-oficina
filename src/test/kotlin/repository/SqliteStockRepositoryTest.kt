@@ -82,7 +82,8 @@ class SqliteStockRepositoryTest {
 
                 assertEquals(true, hasColumn("stock_movements", "actor_username"))
                 assertEquals(true, hasColumn("customers", "email"))
-                assertEquals(3, statement.executeQuery("SELECT COUNT(*) FROM schema_migrations").use { result ->
+                assertEquals(true, hasColumn("motorcycles", "customer_id"))
+                assertEquals(5, statement.executeQuery("SELECT COUNT(*) FROM schema_migrations").use { result ->
                     result.next()
                     result.getInt(1)
                 })

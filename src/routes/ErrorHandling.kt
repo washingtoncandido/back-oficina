@@ -14,9 +14,11 @@ import service.InvalidCredentialsException
 import service.ForbiddenException
 import service.BackupNotFoundException
 import service.CustomerNotFoundException
+import service.MotorcycleNotFoundException
 import service.InvalidCustomerException
 import service.InvalidBackupException
 import service.WorkshopNotFoundException
+import service.ServiceRequestNotFoundException
 
 fun Application.configureErrorHandling() {
     install(StatusPages) {
@@ -27,9 +29,12 @@ fun Application.configureErrorHandling() {
                 is WorkshopNotFoundException,
                 is CatalogItemNotFoundException,
                 is BackupNotFoundException,
-                is CustomerNotFoundException -> HttpStatusCode.NotFound
+                is ServiceRequestNotFoundException,
+                is CustomerNotFoundException,
+                is MotorcycleNotFoundException -> HttpStatusCode.NotFound
                 is InvalidBackupException,
-                is InvalidCustomerException -> HttpStatusCode.UnprocessableEntity
+                is InvalidCustomerException,
+                is service.InvalidMotorcycleException -> HttpStatusCode.UnprocessableEntity
                 is StockDomainException -> HttpStatusCode.UnprocessableEntity
                 is BadRequestException,
                 is ContentTransformationException,

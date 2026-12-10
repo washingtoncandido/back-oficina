@@ -32,6 +32,7 @@ import routes.authRoutes
 import service.AuthService
 import repository.SqliteStockRepository
 import repository.SqliteCustomerRepository
+import repository.SqliteMotorcycleRepository
 import repository.SqliteDatabaseProvider
 import repository.SqliteSchemaInitializer
 import routes.configureErrorHandling
@@ -39,10 +40,15 @@ import routes.configureStockRoutes
 import routes.configureBackupRoutes
 import routes.configureMetricsRoutes
 import routes.configureCustomerRoutes
+import routes.configureMotorcycleRoutes
+import routes.configureServiceRequestRoutes
 import service.StockService
 import service.BackupService
 import service.OperationalMetrics
 import service.CustomerService
+import service.MotorcycleService
+import repository.SqliteServiceRequestRepository
+import service.ServiceRequestService
 import java.lang.reflect.Type
 import java.time.Instant
 
@@ -134,7 +140,19 @@ fun Application.module() {
     configureStockRoutes(service, authService)
     configureBackupRoutes(authService, BackupService(databaseProvider))
     configureMetricsRoutes(authService)
-    configureCustomerRoutes(authService, CustomerService(SqliteCustomerRepository(databaseProvider)))
+    val customerRepository = SqliteCustomerRepository(databaseProvider)
+    val customerService = CustomerService(customerRepository)
+    val motorcycleService = MotorcycleService(SqliteMotorcycleRepository(databaseProvider), customerRepository)
+    configureCustomerRoutes(authService, customerService)
+    configureMotorcycleRoutes(authService, motorcycleService)
+    val serviceRequestRepository = SqliteServiceRequestRepository(databaseProvider)
+    val serviceRequestService = ServiceRequestService(
+        serviceRequestRepository,
+        customerRepository,
+        SqliteMotorcycleRepository(databaseProvider),
+        repository
+    )
+    configureServiceRequestRoutes(authService, serviceRequestService)
 }
 
 private class InstantAdapter : JsonSerializer<Instant>, JsonDeserializer<Instant> {

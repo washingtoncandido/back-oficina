@@ -1,10 +1,17 @@
 ### IntelliJ IDEA ###
+.dea/
+*.iml/
 out/
 !**/src/main/**/out/
 !**/src/test/**/out/
 
 ### Kotlin ###
-.kotlin
+*.kotlin
+
+### Gradle ###
+.gradle/
+build/
+**/build/
 
 ### Eclipse ###
 .apt_generated
@@ -24,11 +31,6 @@ bin/
 /dist/
 /nbdist/
 /.nb-gradle/
-
-### SQLite ###
-*.db
-*.db-shm
-*.db-wal
 
 ### SQLite ###
 *.db

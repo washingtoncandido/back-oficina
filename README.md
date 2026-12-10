@@ -29,8 +29,10 @@ O projeto está na branch `develop`, com as seguintes fases implementadas:
 - Composição única do banco: usuários, estoque, clientes e backups recebem o mesmo `DatabaseProvider`.
 - Inicialização e migração centralizadas em `SqliteSchemaInitializer`.
 - Migrações registradas em `schema_migrations` e reexecutáveis sem duplicar alterações.
+- Pré-cadastro de motocicletas vinculado ao cliente, com placa, marca, modelo e ano.
+- Solicitações de PEÇA ou SERVIÇO vinculadas ao cliente, com vínculo da motocicleta obrigatório somente para SERVIÇO.
 
-Última fase concluída: Fase 4 da melhoria arquitetural — inicialização SQLite centralizada. O `Main.kt` cria o esquema pelo `SqliteSchemaInitializer` antes de construir os repositórios. Tabelas, índices, migrações e dados iniciais deixaram de ser responsabilidade dos repositórios individuais. O provedor continua centralizando conexões, PRAGMAs e o caminho ativo do banco.
+Última fase concluída: solicitação de PEÇA ou SERVIÇO. A API persistiu clientes, motocicletas e solicitações em SQLite, validou a propriedade da motocicleta e criou os endpoints protegidos por JWT.
 
 ## Arquitetura
 
@@ -150,7 +152,7 @@ Vendedor identifica o pedido
         +--> Compra de PEÇA
         |       |
         |       +--> Identifica ou cadastra o cliente
-        |       +--> Coleta moto: placa, marca, modelo e ano
+        |       +--> Coleta moto somente se ela fizer parte da solicitação da PEÇA
         |       +--> Coleta preferência: peça ORIGINAL ou SIMILAR
         |       +--> Pesquisa o catálogo e o estoque das 3 oficinas
         |       +--> Confirma disponibilidade na oficina atual
@@ -177,10 +179,10 @@ Vendedor identifica o pedido
 | E-mail | Não | Deve ser válido quando informado. |
 | Contato 1 | Sim | Número principal de celular ou telefone. |
 | Contato 2 | Não | Número secundário de celular ou telefone. |
-| Placa da moto | Sim, para PEÇA ou SERVIÇO | Identifica a motocicleta do atendimento. |
-| Marca da moto | Sim, para PEÇA ou SERVIÇO | Exemplo: Yamaha, Honda. |
-| Modelo da moto | Sim, para PEÇA ou SERVIÇO | Exemplo: Fazer 150, Bros 160. |
-| Ano da moto | Sim, para PEÇA ou SERVIÇO | Permite localizar peças compatíveis. |
+| Placa da moto | Só para SERVIÇO; opcional para PEÇA | Identifica a motocicleta do atendimento quando ela existir. |
+| Marca da moto | Só para SERVIÇO; opcional para PEÇA | Exemplo: Yamaha, Honda. |
+| Modelo da moto | Só para SERVIÇO; opcional para PEÇA | Exemplo: Fazer 150, Bros 160. |
+| Ano da moto | Só para SERVIÇO; opcional para PEÇA | Permite localizar peças compatíveis. |
 | Tipo da demanda | Sim | PEÇA ou SERVIÇO. |
 | Preferência de peça | Conforme o pedido | ORIGINAL ou SIMILAR. |
 
@@ -196,132 +198,333 @@ Vendedor identifica o pedido
 Já disponível:
 
 - Cadastro rápido de clientes.
+- Pré-cadastro de motocicletas vinculadas ao cliente.
+- Solicitações de PEÇA ou SERVIÇO vinculadas ao cliente, com moto obrigatória apenas para SERVIÇO.
 - Consulta e movimentação de estoque nas três oficinas.
 - Catálogo separado entre PEÇA e SERVIÇO.
 - Perfis de vendedor, mecânico e proprietário.
 
 Ainda não disponível neste fluxo:
 
-- Cadastro de motocicleta vinculado ao cliente.
-- Registro da demanda comercial como venda ou solicitação de serviço.
+- Registro da solicitação comercial como venda ou aprovação formal do serviço.
 - Avaliação técnica e orçamento pelo mecânico.
 - Aprovação, execução e faturamento da venda ou do serviço.
-- Geração da nota fiscal/documento comercial.
 
-## Principais endpoints
+## Guia passo a passo das rotas
 
-### Saúde
+Este guia mostra cada rota separadamente e depois como usar várias rotas juntas.
 
-- `GET /health`
+### Convencoes simples
 
-### Autenticação
+- `GET`: consulta dados; não altera o banco.
+- `POST`: cria ou executa uma ação.
+- `{id}`: substitua pelo número recebido em uma criação anterior.
+- Rotas protegidas precisam do cabeçalho:
 
-- `POST /auth/login`
+```powershell
+$headers = @{ Authorization = "Bearer $($login.accessToken)" }
+```
 
-### Oficinas
+Perfis:
 
-- `GET /workshops`
-- `GET /workshops/{workshopId}`
+| Perfil | Pode usar |
+|---|---|
+| `SELLER` | clientes, motos, solicitações, estoque e movimentações |
+| `MECHANIC` | clientes, motos, solicitações, estoque e movimentações |
+| `OWNER` | todas as áreas, incluindo catálogo, métricas e backups |
 
-### Catálogo
+Erros seguem o formato `{"code":"...","message":"..."}`. Exemplos comuns: `400` parâmetro inválido, `401` sem login, `403` perfil sem acesso, `404` registro inexistente e `422` regra de negócio inválida.
+
+### 1. Verificar se a API está funcionando
+
+**Rota:** `GET /health`  
+**Acesso:** livre, sem token.
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/health"
+```
+
+Resultado esperado: `status` igual a `UP`.
+
+### 2. Fazer login
+
+**Rota:** `POST /auth/login`  
+**Acesso:** livre.
+
+```powershell
+$body = @{ username = "owner"; password = "change-me" } | ConvertTo-Json
+$login = Invoke-RestMethod -Uri "http://localhost:8080/auth/login" -Method Post -ContentType "application/json" -Body $body
+$headers = @{ Authorization = "Bearer $($login.accessToken)" }
+```
+
+Guarde `$login.accessToken`. Ele será usado nas rotas protegidas.
+
+### 3. Consultar oficinas
+
+**Rotas:**
+
+- `GET /workshops`: lista todas.
+- `GET /workshops/{workshopId}`: consulta uma oficina.
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/workshops" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/workshops/1" -Headers $headers
+```
+
+Use o `workshopId` para consultar estoque ou registrar movimentações.
+
+### 4. Consultar o catálogo
+
+**Rotas:**
 
 - `GET /catalog-items`
 - `GET /catalog-items/{catalogItemId}`
-- `POST /catalog-items` — proprietário
+- `POST /catalog-items`: proprietário
 
-Filtros disponíveis:
-
-- `query`
-- `brand`
-- `minPrice`
-- `maxPrice`
-
-### Clientes
-
-- `GET /customers`
-- `GET /customers?query={nome, email ou contato}`
-- `GET /customers/{customerId}`
-- `POST /customers`
-
-Campos de criação:
-
-- `name`: nome do cliente, obrigatório.
-- `email`: email do cliente, opcional e validado quando informado.
-- `contact1`: telefone ou celular principal, obrigatório.
-- `contact2`: telefone ou celular secundário, opcional.
-
-As rotas de clientes exigem JWT e permitem perfis `SELLER`, `MECHANIC` e `OWNER`.
-
-Exemplo:
+Filtros combináveis: `query`, `brand`, `minPrice` e `maxPrice`.
 
 ```powershell
-$customer = @{ name = "João Silva"; email = "joao.silva@example.com"; contact1 = "62999990001"; contact2 = "62988880002" } | ConvertTo-Json
-
-Invoke-RestMethod `
-  -Uri "http://localhost:8080/customers" `
-  -Method Post `
-  -Headers $headers `
-  -ContentType "application/json" `
-  -Body $customer
+Invoke-RestMethod "http://localhost:8080/catalog-items?query=rolamento&brand=TKN" -Headers $headers
+Invoke-RestMethod "http://localhost:8080/catalog-items/2" -Headers $headers
 ```
 
-### Estoque
+Criar uma PEÇA:
+
+```powershell
+$piece = @{
+  description = "ROLAMENTO 6305 ZZ C3 TKN"
+  itemType = "PECA"
+  price = 42.50
+  initialWorkshopId = 1
+  initialStockQuantity = 20
+} | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:8080/catalog-items" -Method Post -Headers $headers -ContentType "application/json" -Body $piece
+```
+
+A descrição de PEÇA deve estar em CAIXA ALTA e no formato `TIPO + MODELOS + MARCA/ESPECIFICACAO`.
+
+Criar um SERVIÇO:
+
+```powershell
+$service = @{ description = "TROCA DE ÓLEO E FILTRO"; itemType = "SERVICO"; price = 75.00 } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:8080/catalog-items" -Method Post -Headers $headers -ContentType "application/json" -Body $service
+```
+
+Um SERVIÇO não pode receber estoque inicial.
+
+### 5. Cadastrar e consultar clientes
+
+**Rotas:**
+
+- `POST /customers`
+- `GET /customers`
+- `GET /customers?query={texto}`
+- `GET /customers/{customerId}`
+
+Campos: `name` obrigatório, `contact1` obrigatório, `email` opcional e `contact2` opcional.
+
+```powershell
+$customerBody = @{ name = "João Silva"; email = "joao@example.com"; contact1 = "62999990001"; contact2 = "62988880002" } | ConvertTo-Json
+$customer = Invoke-RestMethod -Uri "http://localhost:8080/customers" -Method Post -Headers $headers -ContentType "application/json" -Body $customerBody
+
+Invoke-RestMethod "http://localhost:8080/customers?query=Joao" -Headers $headers
+Invoke-RestMethod "http://localhost:8080/customers/$($customer.id)" -Headers $headers
+```
+
+### 6. Cadastrar e consultar motocicletas
+
+**Rotas:**
+
+- `POST /customers/{customerId}/motorcycles`
+- `GET /customers/{customerId}/motorcycles`
+- `GET /motorcycles/{motorcycleId}`
+
+Campos: `plate`, `brand`, `model` e `year`.
+
+```powershell
+$motorcycleBody = @{ plate = "abc1d23"; brand = "Yamaha"; model = "Fazer 150"; year = 2024 } | ConvertTo-Json
+$motorcycle = Invoke-RestMethod -Uri "http://localhost:8080/customers/$($customer.id)/motorcycles" -Method Post -Headers $headers -ContentType "application/json" -Body $motorcycleBody
+
+Invoke-RestMethod "http://localhost:8080/customers/$($customer.id)/motorcycles" -Headers $headers
+Invoke-RestMethod "http://localhost:8080/motorcycles/$($motorcycle.id)" -Headers $headers
+```
+
+A placa é normalizada em maiúsculas e sem caracteres especiais.
+
+### 7. Consultar estoque
+
+**Rotas:**
 
 - `GET /stock/{catalogItemId}?currentWorkshopId={workshopId}`
 - `GET /stock/workshops/{workshopId}/items/{catalogItemId}`
 
-### Movimentações
+```powershell
+Invoke-RestMethod "http://localhost:8080/stock/2?currentWorkshopId=1" -Headers $headers
+Invoke-RestMethod "http://localhost:8080/stock/workshops/1/items/2" -Headers $headers
+```
 
+A primeira mostra os saldos nas três oficinas e destaca a oficina informada. A segunda mostra apenas o saldo de uma oficina.
+
+### 8. Registrar movimentação de estoque
+
+**Rotas:**
+
+- `POST /stock-movements`
 - `GET /stock-movements`
 - `GET /stock-movements?workshopId={workshopId}`
 - `GET /stock-movements?catalogItemId={catalogItemId}`
-- `POST /stock-movements` — vendedor, mecânico ou proprietário
 
-Tipos de movimentação:
+`IN`, `OUT` e `ADJUSTMENT` usam quantidade inteira:
 
-- `IN`: entrada.
-- `OUT`: saída.
-- `ADJUSTMENT`: ajuste positivo ou negativo.
-
-Cada movimentação registrada inclui `actorUsername`, identificando o usuário autenticado responsável pela operação. Movimentações feitas por processos internos podem registrar o valor como nulo.
-
-### Métricas administrativas
-
-- `GET /admin/metrics` — proprietário
-- `GET /metrics` — scraping Prometheus; protegido por `METRICS_TOKEN` quando configurado
-
-A resposta inclui uptime, total de requisições, respostas de sucesso, erros 4xx, erros 5xx e movimentações por tipo (`IN`, `OUT`, `ADJUSTMENT`).
-
-### Backups
-
-- `GET /admin/backups` — proprietário
-- `POST /admin/backups` — proprietário
-- `POST /admin/backups/{backupName}/restore` — proprietário
-
-Exemplo protegido:
+- `IN`: entrada positiva, por exemplo `10`.
+- `OUT`: saída positiva, por exemplo `2`.
+- `ADJUSTMENT`: positivo para aumentar ou negativo para diminuir.
 
 ```powershell
-Invoke-RestMethod `
-  -Uri "http://localhost:8080/workshops" `
-  -Headers $headers
+$movement = @{ workshopId = 1; catalogItemId = 2; movementType = "OUT"; quantity = 2 } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:8080/stock-movements" -Method Post -Headers $headers -ContentType "application/json" -Body $movement
+
+Invoke-RestMethod "http://localhost:8080/stock-movements?workshopId=1" -Headers $headers
 ```
 
-Crie um backup:
+Não é permitido movimentar um SERVIÇO ou deixar saldo negativo. O resultado inclui saldo anterior, saldo novo e usuário responsável.
+
+### 9. Criar e consultar solicitações
+
+**Rotas:**
+
+- `POST /service-requests`
+- `GET /service-requests/{serviceRequestId}`
+- `GET /customers/{customerId}/service-requests`
+
+Payload básico:
+
+```text
+{
+  "customerId": 1,
+  "catalogItemId": 2,
+  "motorcycleId": null
+}
+```
+
+Solicitação de PEÇA sem moto:
 
 ```powershell
-Invoke-RestMethod `
-  -Uri "http://localhost:8080/admin/backups" `
-  -Method Post `
-  -Headers $headers
+$partRequest = @{ customerId = $customer.id; catalogItemId = 2; motorcycleId = $null } | ConvertTo-Json
+$partRequestResult = Invoke-RestMethod -Uri "http://localhost:8080/service-requests" -Method Post -Headers $headers -ContentType "application/json" -Body $partRequest
+
+Invoke-RestMethod "http://localhost:8080/service-requests/$($partRequestResult.id)" -Headers $headers
 ```
 
-Liste os backups:
+Solicitação de SERVIÇO com moto:
 
 ```powershell
-Invoke-RestMethod `
-  -Uri "http://localhost:8080/admin/backups" `
-  -Headers $headers
+$serviceRequest = @{ customerId = $customer.id; catalogItemId = 4; motorcycleId = $motorcycle.id } | ConvertTo-Json
+$serviceRequestResult = Invoke-RestMethod -Uri "http://localhost:8080/service-requests" -Method Post -Headers $headers -ContentType "application/json" -Body $serviceRequest
+
+Invoke-RestMethod "http://localhost:8080/customers/$($customer.id)/service-requests" -Headers $headers
 ```
+
+Regras:
+
+- PEÇA: `motorcycleId` pode ser `null`.
+- SERVIÇO: `motorcycleId` é obrigatório.
+- A moto deve pertencer ao mesmo `customerId`.
+- Moto de outro cliente gera erro `422`.
+- Solicitação não realiza baixa automática de estoque.
+
+### 10. Consultar métricas
+
+**Rotas:**
+
+- `GET /admin/metrics`: JSON, somente proprietário e exige JWT.
+- `GET /metrics`: texto Prometheus, pode usar `METRICS_TOKEN`.
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/admin/metrics" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8080/metrics"
+```
+
+Com `METRICS_TOKEN` configurado:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/metrics" -Headers @{ Authorization = "Bearer $env:METRICS_TOKEN" }
+```
+
+### 11. Criar, listar e restaurar backups
+
+Todas as rotas exigem usuário `OWNER`.
+
+Criar:
+
+```powershell
+$backup = Invoke-RestMethod -Uri "http://localhost:8080/admin/backups" -Method Post -Headers $headers
+```
+
+Listar:
+
+```powershell
+$backups = Invoke-RestMethod -Uri "http://localhost:8080/admin/backups" -Headers $headers
+```
+
+Restaurar pelo nome mostrado na listagem:
+
+```powershell
+$backupName = $backups.backups[0].name
+Invoke-RestMethod -Uri "http://localhost:8080/admin/backups/$backupName/restore" -Method Post -Headers $headers
+```
+
+A restauração substitui o banco atual pelo conteúdo do backup escolhido.
+
+## Fluxo completo de uso no balcão
+
+### Fluxo A: venda ou solicitação de peça
+
+1. Faça login com perfil `SELLER`, `MECHANIC` ou `OWNER`.
+2. Procure o cliente com `GET /customers?query={texto}`.
+3. Se não existir, crie-o com `POST /customers`.
+4. Opcional: cadastre ou consulte uma moto usando `/motorcycles`.
+5. Consulte o catálogo com `GET /catalog-items`.
+6. Consulte o estoque da peça nas três oficinas.
+7. Opcionalmente registre movimentação com `POST /stock-movements`.
+8. Crie a solicitação de PEÇA com `POST /service-requests` e `motorcycleId` igual a `null` ou ao ID da moto.
+9. Consulte o resultado com `GET /service-requests/{id}` ou liste as solicitações do cliente.
+
+### Fluxo B: solicitação de serviço
+
+1. Faça login com perfil `SELLER`, `MECHANIC` ou `OWNER`.
+2. Identifique ou cadastre o cliente.
+3. Consulte as motos existentes do cliente.
+4. Cadastre uma moto caso ela ainda não exista.
+5. Consulte o catálogo e escolha um item do tipo `SERVICO`.
+6. Crie a solicitação com `motorcycleId` igual ao ID da moto do cliente.
+7. Consulte a solicitação criada ou todas as solicitações do cliente.
+
+### Fluxo C: operação conjunta entre usuários
+
+1. O vendedor cria/identifica o cliente e a moto.
+2. O vendedor consulta catálogo e estoque.
+3. O mecânico pode consultar a solicitação e o vínculo da moto.
+4. O proprietário pode acompanhar métricas e criar/restaurar backups.
+5. A movimentação de estoque registra o nome do usuário autenticado que realizou a operação.
+
+## Resumo rápido das rotas
+
+| Funcionalidade | Método | Rota | Acesso |
+|---|---|---|---|
+| Saúde | `GET` | `/health` | Público |
+| Login | `POST` | `/auth/login` | Público |
+| Oficinas | `GET` | `/workshops`, `/workshops/{id}` | JWT |
+| Catálogo | `GET/POST` | `/catalog-items`, `/catalog-items/{id}` | JWT; criação por OWNER |
+| Clientes | `GET/POST` | `/customers`, `/customers/{id}` | SELLER, MECHANIC, OWNER |
+| Motocicletas | `GET/POST` | `/customers/{id}/motorcycles`, `/motorcycles/{id}` | SELLER, MECHANIC, OWNER |
+| Estoque | `GET` | `/stock/...` | JWT |
+| Movimentações | `GET/POST` | `/stock-movements` | SELLER, MECHANIC, OWNER |
+| Solicitações | `GET/POST` | `/service-requests`, `/customers/{id}/service-requests` | SELLER, MECHANIC, OWNER |
+| Métricas JSON | `GET` | `/admin/metrics` | OWNER |
+| Métricas Prometheus | `GET` | `/metrics` | Token opcional |
+| Backups | `GET/POST` | `/admin/backups`, `/admin/backups/{name}/restore` | OWNER |
 
 ## Testes
 
@@ -345,6 +548,8 @@ A suíte cobre:
 - Métricas operacionais e logs HTTP estruturados.
 - Contadores de requisições, respostas e movimentações.
 - Cadastro rápido de clientes.
+- Cadastro de motocicletas vinculadas ao cliente.
+- Solicitações de PEÇA ou SERVIÇO com validação da motocicleta.
 
 ## Regras do domínio
 
@@ -373,10 +578,9 @@ A suíte cobre:
 
 ## Próxima melhoria recomendada
 
-Próxima melhoria arquitetural concluída. Próxima etapa funcional recomendada:
+Solicitação de PEÇA ou SERVIÇO concluída. Próximas etapas funcionais recomendadas:
 
-- Pré-cadastro da moto vinculada ao cliente.
-- Solicitação de PEÇA ou SERVIÇO no atendimento.
+- Registro da solicitação como venda ou aprovação formal do serviço.
 - Rotação e persistência dos logs estruturados.
 - Alertas para erros 5xx e inconsistências de estoque.
 - Histórico administrativo avançado por oficina e perfil.
@@ -386,7 +590,6 @@ Próxima melhoria arquitetural concluída. Próxima etapa funcional recomendada:
 
 Ainda não foram implementados:
 
-- Cadastro de motocicleta vinculado ao cliente.
 - Descontos e código de autorização do dono.
 - Revisão técnica da moto.
 - Geração e envio manual de documentos.
